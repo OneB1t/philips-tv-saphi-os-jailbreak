@@ -128,9 +128,12 @@ listeners are removed during reload and restoration.
 | File | Responsibility |
 | --- | --- |
 | [home-app/config.js](home-app/config.js) | Public clock/prayer defaults; copy to ignored `config.local.js` for personal settings |
+| [home-app/text.js](home-app/text.js) | Translations (Czech); English is the default |
 | [home-app/index.html](home-app/index.html) | Page structure, headings, cards, controls and dialog containers |
 | [home-app/app.css](home-app/app.css) | Layout, spacing, typography, colours, glossy surfaces and focus styles |
-| [home-app/app.js](home-app/app.js) | Tile rendering, favourites, remote navigation, clock, scenery and prayer data |
+| [home-app/app.js](home-app/app.js) | Tile rendering, favourites, remote navigation and clock |
+| [home-app/atmosphere.js](home-app/atmosphere.js) | Scenery and prayer data; left out of the 55OLED754 build |
+| [home-app/dlna.js](home-app/dlna.js) | Pinned network folders and continuous playback in the TV's media browser |
 | [home-app/bridge.js](home-app/bridge.js) | Native app registry, input detection, app launches, source changes and settings |
 | [native_home.py](native_home.py) | LAN helper, bootstrap, asset assembly, update and recovery commands |
 | [native-home/install.js](native-home/install.js) | Original-menu backup and persistent launcher hook |
@@ -189,12 +192,16 @@ the browser. Preview success does not establish TV compatibility or installation
 python3 -m py_compile native_home.py tv_control.py build_home_app.py
 node --check home-app/config.js
 node --check home-app/app.js
+node --check home-app/atmosphere.js
+node --check home-app/dlna.js
+node --check home-app/text.js
 node --check home-app/bridge.js
 node --check native-home/install.js
 node --check native-home/session.js
 node --check native-home/restore.js
 node tests/native_home.test.cjs
 node tests/home_tiles.test.cjs
+node tests/home_text.test.cjs
 node tests/home_atmosphere.test.cjs
 node tests/native_session.test.cjs
 python3 -m unittest discover -s tests -p "test_*.py"
@@ -376,6 +383,8 @@ cp home-app/config.js home-app/config.local.js
 Edit the ignored `config.local.js` file:
 
 - Set `utcOffsetMinutes` to your fixed local UTC offset in minutes.
+- `language: 'cs'` shows Home in Czech, `clock24: true` uses a 24-hour clock and
+  `summerTime: 'EU'` adds the summer hour to `utcOffsetMinutes` by itself.
 - To enable prayer times, set `prayers.enabled` to `true`, then enter your own
   latitude, longitude, IANA timezone, calculation method and display labels.
 - The offset must match the selected timezone. This implementation does not
@@ -442,7 +451,7 @@ an earlier source version or restoring Philips Home.
 | `compact-home.enabled.v1` | Enables the saved hook |
 | `compact-home.favourites.v1` | Favourite app order |
 | `compact-home.scene.v1` | Last cached landscape |
-| `prayerKey` in `app.js` | Location-specific calendar cache |
+| `prayerKey` in `atmosphere.js` | Location-specific calendar cache |
 
 `build/` contains local session state, backups, logs and generated previews.
 The session file contains a control secret; app registry backups can contain

@@ -59,6 +59,15 @@ const stub=d.open_small_Ads_window;d.tick();assert.equal(d.tick,null);assert.not
 assert.deepEqual([d.listeners.keydown.length,d.listeners.keyup.length,d.listeners.focus.length],[0,0,0]);
 console.log('Passed: passive bounded key log, read-only diagnosis and live guard shutdown on restore.');
 
+// With the stock window channel, the running dashboard gets the new runtime; no second one opens.
+{
+  const w=page(BROWSER),sent=[];w.mtvuiUtil={sendPlatWinEvent:(n,m)=>sent.push([n,JSON.parse(m)])};w.setTimeout=f=>f();install(w);
+  assert.equal(w.last('installed').handoff,true);assert.equal(sent.length,3);assert(sent.every(([n,m])=>n===2&&m.msgType==='execute'&&m.value===sent[0][1].value&&!/['"\\]/.test(m.value)));
+  const code=w.storage.get('compactHomeHandoff');assert.equal(sent[0][1].value,'eval(localStorage.compactHomeHandoff)');
+  const runs=[],ctx={location:{pathname:'/3rd/html5/php/dash/index.html'},localStorage:{getItem:k=>k==='compact-home.runtime.v1'?w.storage.get(k):'{}'},eval:r=>runs.push(r)};ctx.window=ctx;
+  const go=()=>new Function('window','location','localStorage','eval',code)(ctx,ctx.location,ctx.localStorage,ctx.eval);
+  ctx.location.pathname='/other';go();assert.equal(runs.length,0);ctx.location.pathname='/3rd/html5/php/dash/index.html';go();go();assert.deepEqual(runs,[w.storage.get('compact-home.runtime.v1')]);
+}
 // Restore never claims success it did not achieve.
 function restore(change){const s=page(BROWSER);install(s);change(s.storage);const r=page(BROWSER,s.storage);r.run(read('native-home/restore.js'));return r;}
 assert.equal(restore(()=>{}).last('stock-restored').source,'backup');

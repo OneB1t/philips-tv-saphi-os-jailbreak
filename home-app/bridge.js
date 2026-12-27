@@ -14,6 +14,7 @@ var HomeTV = (function () {
     var builtin = {'4823':'youtube','5048':'netflix','5443':'OpenInternet','20004340':'OpenInternet',
         '3059':'appGallery','20004337':'appGallery','20004317':'SmartTVHome','20004342':'SmartTVHome',
         '5446':'amazon','20004366':'amazon','20004333':'CuTV','20004318':'VOD'};
+    function text(value) {return typeof HomeText === 'function' ? HomeText(value) : value;}
     // TPM186E groups native calls in namespaces; TPM196E puts them directly on
     // the service, where compat.js may alias the namespaces to the service.
     function native(name) {var s = host.getTvJspService(); return s && s[name] || s;}
@@ -46,18 +47,82 @@ var HomeTV = (function () {
             return {id:id,name:item.name,icon:item.icon,symbol:item.symbol,style:item.style};
         });
     }
-    // Network (DLNA) and USB can be pinned next to the apps. The TV always has
-    // both pages, so a failing source list only costs the translated name.
-    function shortcuts() {
-        var names = {};
+    // Every input can be pinned next to the apps. The last good list is kept, so a
+    // source list that is not ready after power-on does not drop a pinned tile.
+    function inputNames() {
+        var key = 'compact-home.inputs.v1', list = [], old = null;
+        try {old = host.localStorage.getItem(key);} catch(e) {}
         try {
             inputs = inputs || new host.InputSource();
-            (inputs.getInputList() || []).forEach(function (item) {names[item.id] = item.oName || item.name;});
+            list = (inputs.getInputList() || []).map(function (item) {return {id:String(item.id), name:item.aName || item.oName || item.name, port:item.oName || item.name};});
+            var now = JSON.stringify(list);
+            if (list.length && now !== old) host.localStorage.setItem(key, now);
         } catch(e) {}
+        if (!list.length) try {list = JSON.parse(old) || [];} catch(e) {}
+        return list;
+    }
+    function inputSymbol(item) {
+        return item.id === '1_3' ? 'SAT' : /^1(_[12])?$/.test(item.id) ? 'TV' : item.id === '1_99' ? 'Cast' : /HDMI/i.test(item.port) ? 'HDMI' : 'AV';
+    }
+    function shortcuts() {
+        var names = {}, list = inputNames();
+        list.forEach(function (item) {names[item.id] = item.port;});
+        // Only the TPM196E window messages and service codes have been checked.
+        var extra = !flat() ? [] : pins().map(function (pin) {
+            return {id:'dlna:' + pin.n, name:pin.name, icon:'', symbol:pin.type === 6 ? '▤' : pin.type === 2 ? '♪' : pin.type === 1 ? '▣' : '▶', style:'source'};
+        }).concat([{id:'service', name:text('Service information'), icon:'', symbol:'i', style:'source'}]);
         return [
-            {id:'source:1_8', name:(names['1_8'] || 'Network') + ' (DLNA)', icon:'', symbol:'⇄', style:'source'},
+            {id:'source:1_8', name:(names['1_8'] || text('Network')) + ' (DLNA)', icon:'', symbol:'⇄', style:'source'},
             {id:'source:1_7', name:names['1_7'] || 'USB', icon:'', symbol:'USB', style:'source'}
-        ];
+        ].concat(list.filter(function (item) {return item.id !== '1_7' && item.id !== '1_8';}).map(function (item) {
+            return {id:'source:' + item.id, name:item.name, icon:'', symbol:inputSymbol(item), style:'source'};
+        }), extra);
+    }
+    var DLNA = {request:'compact-home.dlna.request', pins:'compact-home.dlna.v1', last:'compact-home.dlna.last.v1', agent:'compactHomeDlnaAgent',
+        text:typeof HomeTexts === 'object' && HomeTexts[HomeConfig.language] || {}}, opening = 0;
+    function pins() {
+        try {
+            return (JSON.parse(host.localStorage.getItem(DLNA.pins)) || []).filter(function (p) {
+                return p && p.n > 0 && p.name && p.path && p.path.length;
+            });
+        } catch(e) {return [];}
+    }
+    function savePins(list) {host.localStorage.setItem(DLNA.pins, JSON.stringify(list));}
+    // Ids pinned in the media browser since the last call.
+    function newPins() {
+        var list = pins(), fresh = list.filter(function (p) {return p.fresh;});
+        if (fresh.length) {fresh.forEach(function (p) {delete p.fresh;}); savePins(list);}
+        return fresh.map(function (p) {return 'dlna:' + p.n;});
+    }
+    function removePin(id) {savePins(pins().filter(function (p) {return 'dlna:' + p.n !== id;}));}
+    // The media browser needs a moment to load, so repeat until it takes the request.
+    // The TV pastes messages unescaped into a quoted script string: a message must
+    // hold no ' and no escaped quotes, or it is lost without an error.
+    function startAgent(request) {
+        var mine = ++opening, left = 15;
+        host.localStorage.setItem(DLNA.agent, '(' + DlnaAgent + ')(' + JSON.stringify(DLNA) + ')');
+        host.localStorage.setItem(DLNA.request, JSON.stringify(request));
+        function send() {
+            if (mine !== opening || !host.localStorage.getItem(DLNA.request)) return;
+            if (!left--) {host.localStorage.removeItem(DLNA.request); return;}
+            host.mtvuiUtil.sendPlatWinEvent(1, JSON.stringify({msgType:'execute', value:'eval(localStorage.' + DLNA.agent + ')'}));
+            setTimeout(send, 1000);
+        }
+        setTimeout(send, 1200);
+    }
+    // Customer Service Menu: the TV's read-only information screen. It opens only
+    // by its remote code, sent here through the TV's own remote-control service.
+    function serviceInfo() {
+        requireNative();
+        leave();
+        '123654'.split('').forEach(function (digit, i) {
+            setTimeout(function () {
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', 'http://127.0.0.1:1925/6/input/key', true);
+                xhr.send(JSON.stringify({key:'Digit' + digit}));
+            }, 2000 + i * 400);
+        });
+        report('service', 'csm');
     }
     function refreshApps(callback) {
         requireNative();
@@ -120,14 +185,14 @@ var HomeTV = (function () {
             var mounts = mounted ? JSON.parse(mounted).ITEMS : [];
             if (mounts && mounts.length) {
                 var names = mounts.filter(function (item) {return /^\/mnt\/usb\//.test(item.PATH || '');})
-                    .map(function (item) {return item.LABEL || 'USB storage';});
+                    .map(function (item) {return item.LABEL || text('USB storage');});
                 if (names.length) result.push({id:'1_7', name:names.join(' · '), port:'USB', kind:'usb', active:false});
             }
         } catch (e) {}
         if (cecFailed && !result.length) throw new Error('Device detection is unavailable.');
         return result;
     }
-    function source(id) {
+    function source(id, request) {
         requireNative();
         inputs = inputs || new host.InputSource();
         if (id === "1") {
@@ -143,6 +208,7 @@ var HomeTV = (function () {
         var result = inputs.setInputSource(id);
         if (result === false || result === null) throw new Error("The TV did not accept the source change.");
         if (!opensPage) leave();
+        else if (id === '1_8') try {startAgent(request || {path:[]});} catch(e) {report('dlna-agent', String(e));}
         report("source", id);
     }
     return {
@@ -151,10 +217,18 @@ var HomeTV = (function () {
         connectedInputs: connectedInputs,
         installedApps: appList,
         shortcuts: shortcuts,
+        newPins: newPins,
+        removePin: removePin,
+        serviceInfo: serviceInfo,
         refreshApps: refreshApps,
         app: function (id) {
             requireNative();
             if (id.indexOf('source:') === 0) {source(id.slice(7)); return;}
+            if (id.indexOf('dlna:') === 0) {
+                var pin = pins().filter(function (p) {return 'dlna:' + p.n === id;})[0];
+                if (!pin) throw new Error('This shortcut no longer exists.');
+                source('1_8', {path:pin.path, type:pin.type, play:true}); return;
+            }
             if (!Object.keys(installed).length) appList();
             var app = installed[id];
             if (!app) throw new Error('This app is not in the TV’s installed app list.');
@@ -180,7 +254,7 @@ var HomeTV = (function () {
             inputs = inputs || new host.InputSource();
             var list = inputs.getInputList();
             if (!list || !list.length) throw new Error("The TV did not return its sources.");
-            return list.map(function (item) { return {id:item.id, name:item.name}; });
+            return list.map(function (item) { return {id:item.id, name:item.name, active:!!item.active}; });
         },
         source: source,
         back: function () { requireNative(); leave(); },

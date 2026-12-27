@@ -178,7 +178,7 @@ assert.throws(()=>appFixture.HomeTV.app('amazon'),/not in/);
 console.log('Passed: all installed apps, stale removal, private launch URL isolation and correct native/third-party launch arguments.');
 
 const dataContext={HomeConfig:{utcOffsetMinutes:240,prayers:{timezone:"Etc/GMT-4",method:3}}};vm.createContext(dataContext);
-vm.runInContext(read('home-app/app.js').split('/* All network requests')[0],dataContext);
+vm.runInContext(read('home-app/atmosphere.js').split('/* All network requests')[0],dataContext);
 const D=dataContext.HomeData;
 const t=Date.parse('2026-10-24T20:05:00Z');
 assert.equal(D.dateKey(t),'2026-10-25');

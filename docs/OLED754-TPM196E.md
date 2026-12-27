@@ -129,7 +129,38 @@ so expect early `hookAt` / `runAt` values and no beacon that soon.
 ### Network (DLNA) and USB
 
 Both open the TV's own media browser. To pin one to Home, open **Add apps** and
-press OK on **Network (DLNA)** or **USB**; Left / Right changes its position.
+press OK on **Network (DLNA)** or **USB**; Left / Right changes its position. The other
+inputs (TV, HDMI and so on) can be added the same way, under the name set on the TV.
+
+The remote's **Source** key opens the list of inputs, also while watching TV; pressing it
+again moves down, OK switches, and Back returns to where you were.
+
+To pin a server, folder or file, open **Network (DLNA)** from Home, select the item
+and press the **blue** button. It appears on Home; hiding it there removes it, and so
+does the blue button on the tile.
+
+A pinned folder starts playing at once: its first video, or the one that was playing
+last. When a video ends, the next one in the folder follows, ordered by name with
+numbers compared as numbers. Back returns to the list. In the browser, **OK** opens a
+folder as before and **Play** plays it. A folder with only subfolders just opens. After
+the last video the folder starts from the beginning next time; after a playback error
+nothing else is started. This applies when the browser was opened from this Home.
+Folder playback was tested against the stock media browser in desktop Chrome, not yet on a TV.
+
+### See-through layout
+
+On this firmware Home is drawn over the running TV picture: a clock, one row of apps
+and one line with connected devices and controls. The browser window is transparent
+over video, as on the stock Home. Scenery photos and prayer times
+(`home-app/atmosphere.js`) are not part of this build. Styles are
+under `html.clear` in `home-app/app.css`; `native-home/frame.js` sets that class.
+
+### 5 GHz Wi-Fi
+
+The Wi-Fi drivers in this firmware have no WPA3 (SAE) support, so a WPA3-only
+network cannot be used. Use a WPA2-AES
+network instead, for example a separate one for the TV. Confirmed on a 55OLED754:
+it did not list a WPA3-only network but joined a WPA2 one on the same channel (36).
 
 ### Record remote key codes
 

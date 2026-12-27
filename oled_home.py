@@ -102,7 +102,7 @@ def run(args):
     else:
         # Not session.js: it would delete the page element that is this firmware's bridge.
         frame_js = (ROOT / 'native-home/frame.js').read_text(encoding='utf-8')
-        html = home_html()
+        html = home_html(atmosphere=False)  # The see-through layout shows neither.
         runtime = ('window.__nativeHomeConfig=' + json.dumps({'base': base, 'html': html}) + ';\n'
                    + compat + '\n' + frame_js)
 
@@ -368,7 +368,11 @@ def run(args):
                 print('\nRehearse mode: restoring stock now...')
                 return restore()
             else:
-                print('\nThe {} runtime is now stored (reversible). \nUnplug the TV for 60 seconds now: until then the Home button opens the old copy.'.format(args.mode))
+                print('\nThe {} runtime is now stored (reversible).'.format(args.mode))
+                if events['installed'].get('handoff') and ready.is_set():
+                    print('The running dashboard switched to it. Press Home; no restart is needed.')
+                else:
+                    print('Unplug the TV for 60 seconds now: until then the Home button opens the old copy.')
                 if args.hold > 0:
                     ready.clear()
                     print('\n>>> POWER-CYCLE THE TV NOW (pull power or hold the power button). <<<')

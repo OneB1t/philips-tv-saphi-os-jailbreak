@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     template = (SOURCE / "index.html").read_text(encoding="utf-8")
     config_name = 'config.local.js' if (SOURCE / 'config.local.js').exists() else 'config.js'
-    for marker, name in (("/* APP_CONFIG */", config_name), ("/* APP_CSS */", "app.css"), ("/* APP_BRIDGE */", "bridge.js"), ("/* APP_JS */", "app.js")):
+    for marker, name in (("/* APP_CONFIG */", config_name), ("/* APP_CSS */", "app.css"), ("/* APP_TEXT */", "text.js"), ("/* APP_ATMOSPHERE */", "atmosphere.js"), ("/* APP_DLNA */", "dlna.js"), ("/* APP_BRIDGE */", "bridge.js"), ("/* APP_JS */", "app.js")):
         text = (SOURCE / name).read_text(encoding="utf-8")
         if "</script" in text.lower() or template.count(marker) != 1:
             raise ValueError("Unexpected template or closing script tag")

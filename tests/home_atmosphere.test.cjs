@@ -2,7 +2,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../home-app/app.js'),'utf8').split('/* Home UI */')[0];
+const read=n=>fs.readFileSync(path.join(__dirname,'../home-app',n),'utf8');
+const source=read('atmosphere.js')+read('app.js').split('/* Home UI */')[0];
 function environment(withCache=true, readerSupported=true, initiallyHidden=false, prayerCache=true, prayerEnabled=true){
   let now=Date.parse('2026-10-25T06:00:00Z'), nextId=0;
   const elements={},events={},listeners={},timeouts=new Map(),intervals=new Map(),requests=[],images=[],readers=[],reports=[];

@@ -13,6 +13,23 @@
         var image = new Image(); window.__nhInstallReport = image;
         image.src = config.base + '/event?data=' + encodeURIComponent(JSON.stringify(data));
     }
+    // The dashboard stays loaded in its own hidden window and would keep running the
+    // old Home until a power cut. The stock pages pass each other commands through
+    // this channel; use it to start the new Home there in place, without a reload.
+    function canHandOff() {
+        return location.pathname !== '/3rd/html5/php/dash/index.html' && typeof mtvuiUtil !== 'undefined' && typeof mtvuiUtil.sendPlatWinEvent === 'function';
+    }
+    function handOff() {
+        var token = Date.now(), code = "(function(){var r=localStorage.getItem('compact-home.runtime.v1');if(location.pathname!=='/3rd/html5/php/dash/index.html'||!r||r.length!==" + config.runtime.length +
+            "||window.__nhHandoff===" + token + ")return;window.__nhHandoff=" + token + ";try{window.menu_info_tpv=JSON.parse(localStorage.getItem('IHSMenuItems'))}catch(e){}(0,eval)(r)}())";
+        // The TV pastes messages unescaped into a quoted script string, so the message
+        // itself must hold no quotes; the code travels through the shared storage.
+        // Repeated in case the other window does not see the new storage yet; it runs once.
+        localStorage.setItem('compactHomeHandoff', code);
+        [300, 1500, 4000].forEach(function (delay) {
+            setTimeout(function () {mtvuiUtil.sendPlatWinEvent(2, JSON.stringify({msgType:'execute', value:'eval(localStorage.compactHomeHandoff)'}));}, delay);
+        });
+    }
     try {
         var raw = localStorage.getItem('IHSMenuItems');
         var menu = JSON.parse(raw), patched = 0;
@@ -57,10 +74,12 @@
                 // Keep the stock launcher's own subsequent saves consistent.
                 window.menu_info_tpv = menu;
                 if (localStorage.getItem(prefix+'runtime.v1') !== config.runtime) throw new Error('Runtime storage verification failed.');
-                report({event:'installed', anchors:patched, runtimeBytes:config.runtime.length, backupBytes:backup.length, storage:'localStorage'});
+                report({event:'installed', anchors:patched, runtimeBytes:config.runtime.length, backupBytes:backup.length, storage:'localStorage', handoff:canHandOff()});
                 if (location.pathname === '/3rd/html5/php/dash/index.html') {
                     // On the dashboard the runtime renders in place immediately.
                     (0,eval)(config.runtime);
+                } else if (canHandOff()) {
+                    handOff();
                 } else {
                     // Installed from the content browser (TPM196E): load a fresh
                     // dashboard so its menu images fire the onload hook, exactly

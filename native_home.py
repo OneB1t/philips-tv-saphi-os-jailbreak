@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -32,11 +33,15 @@ DETACH = ({'creationflags':subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_P
           if sys.platform == 'win32' else {'start_new_session':True})
 
 
-def home_html():
+def home_html(atmosphere=True):
+    """One self-contained page; atmosphere=False leaves out scenery and prayer times."""
     template = (ROOT / 'home-app/index.html').read_text(encoding='utf-8')
     template = template.replace('<!-- NATIVE_LIBRARIES -->', '')
+    if not atmosphere:
+        template = re.sub(r'<!-- ATMOSPHERE -->.*?<!-- /ATMOSPHERE -->', '', template, flags=re.S)
+        template = template.replace('<script>/* APP_ATMOSPHERE */</script>', '')
     config_name = 'config.local.js' if (ROOT / 'home-app/config.local.js').exists() else 'config.js'
-    for marker, name in [('/* APP_CONFIG */', config_name), ('/* APP_CSS */', 'app.css'), ('/* APP_BRIDGE */', 'bridge.js'), ('/* APP_JS */', 'app.js')]:
+    for marker, name in [('/* APP_CONFIG */', config_name), ('/* APP_CSS */', 'app.css'), ('/* APP_TEXT */', 'text.js'), ('/* APP_ATMOSPHERE */', 'atmosphere.js'), ('/* APP_DLNA */', 'dlna.js'), ('/* APP_BRIDGE */', 'bridge.js'), ('/* APP_JS */', 'app.js')]:
         template = template.replace(marker, (ROOT / 'home-app' / name).read_text(encoding='utf-8'))
     return template
 

@@ -15,7 +15,7 @@
     var DASH = '/3rd/html5/php/dash/index.html', HOME = 462, DIAG = 'compact-home.diag.v1';
     var config = window.__nativeHomeConfig, root = document.documentElement;
     var frame = null, view = null, guard = null, startTimer = null, closeTimer = null;
-    var disposed = false, closed = true, lastHome = -1e9, presses = [], images = [], stockAds = {};
+    var clear = null, disposed = false, closed = true, lastHome = -1e9, presses = [], images = [], stockAds = {};
 
     // Not Date: after a power cut the TV starts in 2015 and jumps to the real time
     // once it is online, which would expire every limit below at once.
@@ -96,8 +96,23 @@
         // Same call the stock Home makes for its Home and Back keys.
         try { mtvuiUtil.gotoSysPage('sys_index'); } catch (e) { release('close-error: ' + e); }
     }
-    // Keys the custom Home handles itself: Back, OK and the arrows.
-    var OWN = [8, 27, 461, 13, 14, 37, 38, 39, 40];
+    // Keys the custom Home handles itself: Back, OK, the arrows and blue (remove a tile).
+    var OWN = [8, 27, 461, 13, 14, 37, 38, 39, 40, 406];
+    // The Source key. With Home open it arrives as a key; otherwise the TV shows
+    // Home with a "launchUrl ...?action=source" message for the stock page.
+    var SOURCE = [426, 467], shownAt = document.hidden ? -1e9 : now(), lastSource = -1e9;
+    function sources(fromKey) {
+        var time = now(), opening = !fromKey && (document.hidden || time - shownAt < 2000);
+        if (time - lastSource < 400 || !view || !view.HomeApp || !view.HomeApp.sources) return;
+        lastSource = time;
+        view.HomeApp.sources(opening);
+    }
+    function message(event) {
+        try {
+            var data = JSON.parse(event.data);
+            if (data.msgType === 'launchUrl' && /[?&]action=source(&|$)/.test(data.value)) sources(false);
+        } catch (e) {}
+    }
     // Sent by the TV, not the remote: a dialog request (478, repeated every two
     // seconds without a signal) and a window signal (806). The stock Home ignores
     // both; acting on them would close Home. Search and quick settings would only
@@ -113,8 +128,9 @@
         // protection, but count from the last key press.
         window.g_iHS_freeze_counter = 0;
         if (code === HOME) homeKey(event);
+        else if (SOURCE.indexOf(code) >= 0) { stop(event); if (event.type === 'keydown' && !event.repeat) sources(true); }
         else if (OWN.indexOf(code) < 0) {
-            // Volume, source, channel list and the rest: exactly the stock behaviour.
+            // Volume, channel list and the rest: exactly the stock behaviour.
             stop(event);
             var stock = event.type === 'keyup' ? window.key_handle_keyup : window.key_handle_keydown;
             if (typeof stock === 'function') try { stock(event); } catch (e) { report({event: 'error', message: String(e)}); }
@@ -136,7 +152,7 @@
     function visibility() {
         syncGuard();
         if (document.hidden) { closed = true; clearTimeout(closeTimer); presses = []; return; }
-        hideAd(); fit(); setTimeout(focus, 100);
+        shownAt = now(); hideAd(); fit(); setTimeout(focus, 100);
     }
     function restore() {
         if (disposed) return;
@@ -144,13 +160,15 @@
         clearInterval(guard); clearTimeout(startTimer); clearTimeout(closeTimer);
         window.removeEventListener('keydown', strayKey, true);
         window.removeEventListener('keyup', strayKey, true);
+        window.removeEventListener('OnUrlChange', message);
         window.removeEventListener('focus', focus);
         window.removeEventListener('resize', fit);
         document.removeEventListener('visibilitychange', visibility);
         Object.keys(stockAds).forEach(function (name) { window[name] = stockAds[name]; });
         try { if (view && view.HomeApp) view.HomeApp.destroy(); } catch (e) {}
         if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
-        frame = view = null;
+        if (clear && clear.parentNode) clear.parentNode.removeChild(clear);
+        frame = view = clear = null;
         delete window.NativeHome;
         window.focus();
     }
@@ -170,17 +188,23 @@
         frame = document.createElement('iframe');
         frame.id = 'compact-home-frame';
         frame.setAttribute('style', 'position:fixed;top:0;left:0;width:1920px;height:1080px;border:0;margin:0;' +
-            'z-index:2147483647;visibility:visible;background:#101923;transform-origin:0 0');
+            'z-index:2147483647;visibility:visible;background:transparent;transform-origin:0 0');
         fit();
+        // The browser window is see-through over the TV picture. Hide the stock page
+        // so the picture shows behind Home. Opacity keeps the native <object> alive.
+        clear = document.createElement('style');
+        clear.textContent = 'html,body{background:transparent!important}body{opacity:0!important}';
+        document.head.appendChild(clear);
         // Outside <body>, which the stock scripts rebuild.
         root.appendChild(frame);
         view = frame.contentWindow;
-        view.document.open(); view.document.write(config.html); view.document.close();
+        view.document.open(); view.document.write(config.html.replace('<html ', '<html class="clear" ')); view.document.close();
         view.addEventListener('keydown', frameKey, true);
         view.addEventListener('keyup', frameKey, true);
     } catch (e) { release('start-error: ' + e); return; }
     window.addEventListener('keydown', strayKey, true);
     window.addEventListener('keyup', strayKey, true);
+    window.addEventListener('OnUrlChange', message);
     window.addEventListener('focus', focus);
     window.addEventListener('resize', fit);
     document.addEventListener('visibilitychange', visibility);

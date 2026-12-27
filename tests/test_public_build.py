@@ -26,8 +26,18 @@ class PublicBuildTests(unittest.TestCase):
             html = native_home.home_html()
         self.assertIn('var HomeConfig', html)
         self.assertIn('enabled: false', html)
-        for marker in ('APP_CONFIG', 'APP_CSS', 'APP_BRIDGE', 'APP_JS', 'NATIVE_LIBRARIES'):
+        for marker in ('APP_CONFIG', 'APP_CSS', 'APP_TEXT', 'APP_ATMOSPHERE', 'APP_DLNA', 'APP_BRIDGE', 'APP_JS', 'NATIVE_LIBRARIES'):
             self.assertNotIn(marker, html)
+
+    def test_build_without_scenery_and_prayer_times(self):
+        with patch.object(native_home, 'ROOT', self.root):
+            full, html = native_home.home_html(), native_home.home_html(atmosphere=False)
+        for text in ('picsum.photos', 'api.aladhan.com', 'prayer-card">', 'id="change-scene"'):
+            self.assertNotIn(text, html)
+        for text in ('picsum.photos', 'api.aladhan.com', 'id="prayer-card"', 'id="change-scene"'):
+            self.assertIn(text, full)
+        self.assertNotIn('ATMOSPHERE', html)
+        self.assertNotIn('id="prayer-card"', html)
 
     def test_local_settings_override_without_rewriting_public_defaults(self):
         default = (self.root / 'home-app/config.js').read_text(encoding='utf-8')
