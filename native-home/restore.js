@@ -42,6 +42,7 @@
     localStorage.removeItem('compactHomeDlnaAgent');
     localStorage.removeItem('compact-home.dlna.last.v1');
     localStorage.removeItem('compact-home.inputs.v1');
+    localStorage.removeItem('compact-home.tiles.v1');
     try {var _s=getTvJspService();(_s.tvServices||_s).advMsg('smallAdv', 'SEND_EVENT var s=document.getElementById("compact-home-hide-ad");if(s)s.parentNode.removeChild(s);');} catch(e) {}
     report({event:'stock-restored', menuRestored:source !== 'not-hooked', source:source});
     setTimeout(function () {window.location.reload();}, 300);

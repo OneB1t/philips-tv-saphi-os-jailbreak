@@ -12,7 +12,7 @@ var HomeTexts = {cs:{
     'No devices detected. Switch on your device, or open All sources.':'Žádné zařízení nebylo nalezeno. Zapněte ho, nebo otevřete Všechny zdroje.',
     'Device detection is unavailable. You can still use All sources.':'Zařízení teď nejde rozpoznat. Všechny zdroje můžete použít dál.',
     // Names of our own tiles
-    'Service information':'Servisní informace', 'Network':'Síť', 'USB storage':'USB disk',
+    'Continue watching':'Pokračovat ve sledování', 'Sleep timer':'Časovač vypnutí', 'Service information':'Servisní informace', 'Network':'Síť', 'USB storage':'USB disk',
     // Dialogs
     'Your app library':'Knihovna aplikací',
     'OK adds or removes a tile. Left / Right moves it.':'OK dlaždici přidá nebo odebere. Šipky vlevo a vpravo ji posunou.',
@@ -26,6 +26,9 @@ var HomeTexts = {cs:{
     'The files on the server are not touched.':'Soubory na serveru zůstanou beze změny.',
     'The app stays installed. You can add the tile again under Edit.':'Aplikace zůstane nainstalovaná. Dlaždici můžete znovu přidat přes Upravit.',
     'Remove from Home':'Odebrat z domovské obrazovky', 'Keep':'Ponechat',
+    'Minutes until the TV switches off: ':'Minut do vypnutí televize: ',
+    'The timer is off. Choose when the TV should switch off.':'Časovač je vypnutý. Vyberte, za jak dlouho se má televize vypnout.',
+    'Switch the timer off':'Zrušit časovač', 'The sleep timer is off.':'Časovač vypnutí je zrušený.', 'Nothing to continue.':'Není v čem pokračovat.',
     // Notices
     'Shortcut removed. You can add it again from Network (DLNA).':'Zástupce byl odebrán. Znovu ho přidáte v Síti (DLNA).',
     'New shortcuts could not be loaded.':'Nové zástupce se nepodařilo načíst.',

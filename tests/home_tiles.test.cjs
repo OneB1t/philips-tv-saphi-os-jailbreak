@@ -29,7 +29,7 @@ const context={catalog,favourites,
  button:(text,callback)=>{const b=new Element('button');b.textContent=text;b.click=callback;return b;},
  attempt:fn=>fn(),HomeTV:{app:id=>launched.push(id)},customize(){}
 };
-context.HomeClear=()=>false;context.HomeText=s=>s;vm.createContext(context);vm.runInContext(renderer+'\nrenderApps();',context);
+context.HomeClear=()=>false;context.HomeText=s=>s;context.OWN_TILES=/^source:/;vm.createContext(context);vm.runInContext(renderer+'\nrenderApps();',context);
 const appIds=()=>row.children.map(n=>n.getAttribute('data-app')).filter(Boolean);
 assert.deepEqual(appIds(),favourites);
 const selected=row.children.find(n=>n.getAttribute('data-app')==='netflix');

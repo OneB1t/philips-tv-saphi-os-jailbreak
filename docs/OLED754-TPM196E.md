@@ -141,11 +141,18 @@ does the blue button on the tile.
 
 A pinned folder starts playing at once: its first video, or the one that was playing
 last. When a video ends, the next one in the folder follows, ordered by name with
-numbers compared as numbers. Back returns to the list. In the browser, **OK** opens a
-folder as before and **Play** plays it. A folder with only subfolders just opens. After
-the last video the folder starts from the beginning next time; after a playback error
+numbers compared as numbers, or by `S01E02` when every name has it. After the last one it
+goes on with the next season: a folder beside it whose name differs only by the season,
+such as `Show`, `Show2` or `Show S02`. A folder that holds only seasons starts the season
+played last. Back returns to the list. In the browser, **OK** opens a
+folder as before and **Play** plays it. A folder with only other subfolders just opens.
+After the last season the folder starts from the beginning next time; after a playback error
 nothing else is started. This applies when the browser was opened from this Home.
 Folder playback was tested against the stock media browser in desktop Chrome, not yet on a TV.
+
+**Continue watching** is a tile for the network video played last; it is hidden while there
+is none. **Sleep timer** sets the TV's own timer (`g_custom_base__sleep_timer`, minutes),
+the value the stock Home changes too.
 
 ### See-through layout
 

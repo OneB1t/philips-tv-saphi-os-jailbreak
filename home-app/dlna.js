@@ -68,10 +68,42 @@ function DlnaAgent(keys) {
         }
         return 0;
     }
+    // "S02E10" decides when every video has it; file names in one folder can differ.
+    function byEpisode(list) {
+        var keys = list.map(function (item) {return /s(\d{1,2})[\s._-]*e(\d{1,3})/i.exec(nameOf(item));});
+        if (!keys.every(Boolean)) return list.sort(byName);
+        return list.map(function (item, i) {return {item:item, at:keys[i][1] * 1000 + Number(keys[i][2])};})
+            .sort(function (a, b) {return a.at - b.at || byName(a.item, b.item);}).map(function (x) {return x.item;});
+    }
+    // "Show", "Show2", "Show S02" and "Season 2" are seasons; "Films 2024" is not.
+    function season(name) {
+        var word = '(?:season|series|série|serie|sezóna|sezona|řada|rada|s)';
+        var last = new RegExp('^(.*?)(?:(?:^|[\\s._-]+)' + word + ')?[\\s._-]*0*(\\d{1,2})$', 'i').exec(name);
+        var first = new RegExp('^0*(\\d{1,2})[\\s._-]*' + word + '$', 'i').exec(name);
+        if (first) return {show:'', number:Number(first[1]), marked:true};
+        if (last && !/\d$/.test(last[1])) return {show:last[1].replace(/[\s._-]+$/, '').toLowerCase(), number:Number(last[2]), marked:true};
+        return {show:name.toLowerCase(), number:1};
+    }
+    function seasons(items) {
+        return (items || []).filter(function (item) {return item.mediaInfo && Number(item.mediaInfo.mediaType) === FOLDER;})
+            .map(function (item) {var s = season(nameOf(item)); s.name = nameOf(item); return s;})
+            .sort(function (a, b) {return a.number - b.number;});
+    }
+    // The folder next to this one with the following season of the same show.
+    function nextSeason() {
+        var levels = fileObj.floderStack, parent = levels[levels.length - 2], path = JSON.parse(folder());
+        if (!parent || !parent.mediaInfo) return null;
+        var total = parseInt(parent.mediaInfo.subItemNum, 10), now = season(path[path.length - 1]);
+        var next = !(total > 1 && total <= PAGES * 15) ? null : seasons(dlnaObj.getDmpFilePageData(
+            {devId:parent.mediaInfo.parentDevId, objectId:parent.objectId, dlnaInfoEndIndex:0}, total, total, 0)).filter(function (s) {
+            return s.show === now.show && s.number > now.number;
+        })[0];
+        return next ? path.slice(0, -1).concat(next.name) : null;
+    }
     function videos() {
-        return (fileObj.infoList || []).filter(function (item) {
+        return byEpisode((fileObj.infoList || []).filter(function (item) {
             return item.mediaInfo && Number(item.mediaInfo.mediaType) === VIDEO;
-        }).sort(byName);
+        }));
     }
     function folder() {return JSON.stringify(fileObj.floderStack.map(function (level, i) {return nameOf(level, i === 0);}));}
     function loadPage() {
@@ -121,12 +153,16 @@ function DlnaAgent(keys) {
             return item;
         };
         videoPlayObj.playMode = function (action) {
-            var where = state.folder, next = null;
+            var where = state.folder, next = null, season = null, on = this.isPlayAll;
             // A lost connection must not run through the whole folder.
             if (where && action === 'error') this.isPlayAll = false;
             if (where && action === 'end') next = neighbour(1, false);
+            if (where && action === 'end' && on && !next && !this.getRepeat() && where === folder()) try { season = nextSeason(); } catch (e) {}
             var result = playMode.apply(this, arguments);
-            if (where && action === 'end' && !this.curPlayInfo) remember(where, next && nameOf(next));
+            if (where && action === 'end' && !this.curPlayInfo) {
+                remember(where, next && nameOf(next));
+                if (season) setTimeout(function () {open(season, FOLDER, true);}, 500);
+            }
             return result;
         };
         // Nobody may be holding the remote: continue a half-watched video by itself.
@@ -165,6 +201,15 @@ function DlnaAgent(keys) {
         function startFolder() {
             if (pages++ < PAGES && loadPage()) {later(10); return;}
             var list = videos(), where = folder(), last = places().filter(function (p) {return p.folder === where;})[0];
+            if (!list.length) {
+                // Only seasons here: go to the one played last, or to the first.
+                var parts = seasons(fileObj.infoList).filter(function (s) {return s.marked;});
+                var opened = places().map(function (p) {return JSON.parse(p.folder);}).filter(function (p) {
+                    return p.length === path.length + 1 && JSON.stringify(p.slice(0, -1)) === where &&
+                        parts.some(function (s) {return s.name === p[p.length - 1];});
+                })[0];
+                if (parts.length) {path = path.concat(opened ? opened[opened.length - 1] : parts[0].name); pages = 0; later(0); return;}
+            }
             if (!list.length) {doRefreshLayout(); stop(play === 'key' ? t('No videos directly in this folder.') : ''); return;}
             var item = list.filter(function (v) {return last && nameOf(v) === last.video;})[0] || list[0];
             say((item === list[0] ? t('Playing ') : t('Continuing with ')) + nameOf(item));

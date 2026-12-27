@@ -63,9 +63,10 @@ function HomeQuiet() {
         {id:"OpenInternet",name:"Internet browser",symbol:"◎",style:"OpenInternet"},
         {id:"source:1_8",name:"Network (DLNA)",symbol:"⇄",style:"source"}
     ];
+    var OWN_TILES = /^(source:|dlna:|service$|continue$|sleep$)/;
     var destroyed=false, appRequest=null, allSaved=null, lastAppRefresh=0, appSignature=JSON.stringify(catalog), appRefreshGeneration=0;
     var performanceStats={keys:0,keyMaxMs:0,sourceLastMs:0,sourceMaxMs:0};
-    var key = "compact-home.favourites.v1", favourites = ["youtube", "netflix"].concat(HomeClear() ? ["source:1_8"] : []), dialog = null, previousFocus = null;
+    var key = "compact-home.favourites.v1", favourites = (HomeClear() ? ["continue"] : []).concat("youtube", "netflix").concat(HomeClear() ? ["source:1_8", "sleep"] : []), dialog = null, previousFocus = null;
     var sourcesOnly = false, connected = [], sourceSignature = null, lastSourceRefresh = 0, noticeTimer = null;
     if (HomeClear()) {
         // Hidden here, so arrows must skip them. "Edit" opens the app library, and
@@ -79,6 +80,15 @@ function HomeQuiet() {
         if (Array.isArray(saved)) {allSaved=saved; favourites = saved.filter(function (id, i) {
             return saved.indexOf(id) === i && catalog.some(function (app) {return app.id === id;});
         });}
+    } catch (e) {}
+    // Offer the two newer tiles once to an owner who already arranged the Home.
+    if (HomeClear() && getApp('continue')) try {
+        if (allSaved && !localStorage.getItem('compact-home.tiles.v1')) {
+            allSaved = ['continue'].concat(allSaved.filter(function (id) {return id !== 'continue' && id !== 'sleep';}), 'sleep');
+            favourites = allSaved.filter(function (id, i) {return allSaved.indexOf(id) === i && !!getApp(id);});
+            localStorage.setItem(key, JSON.stringify(allSaved));
+        }
+        localStorage.setItem('compact-home.tiles.v1', '1');
     } catch (e) {}
     // Not every TV lists the default apps; an unknown one would break the library.
     if (!allSaved) favourites = favourites.filter(function (id) {return !!getApp(id);});
@@ -97,8 +107,8 @@ function HomeQuiet() {
     function renderApps() {
         var row = document.getElementById("apps"); row.textContent = "";
         favourites.forEach(function (id) {
-            var app = getApp(id), b = button("", function () { attempt(function () { if (id === 'service') showService(); else HomeTV.app(id); }); });
-            if (!app) return;
+            var app = getApp(id), b = button("", function () { attempt(function () { if (id === 'service') showService(); else if (id === 'sleep') showSleep(); else HomeTV.app(id); }); });
+            if (!app || app.hidden) return;
             // Native recommendation callbacks delete .netflix globally. Keep
             // our visual classes separate from stock selectors and launch IDs.
             b.setAttribute("data-app",id); b.className = "app-card home-app-" + app.style; b.setAttribute("data-row", "1");
@@ -108,12 +118,14 @@ function HomeQuiet() {
                 var img=document.createElement('img');img.className='app-icon';img.alt='';img.hidden=true;
                 img.onload=function () {symbol.hidden=true;img.hidden=false;};img.onerror=function () {img.hidden=true;symbol.hidden=false;};img.src=app.icon;b.appendChild(img);
             }
-            b.appendChild(name); row.appendChild(b);
+            b.appendChild(name);
+            if (app.detail) {var detail = document.createElement("span"); detail.className = "app-detail"; detail.textContent = app.detail; b.appendChild(detail);}
+            row.appendChild(b);
         });
         var more = button("", function () {customize();}); more.className = "app-card more"; more.setAttribute("data-row", "1");
         var icon = document.createElement("span"); icon.className = "symbol"; icon.textContent = "+";
         var label = document.createElement("span"); label.className = "app-name"; label.textContent = HomeText(HomeClear() ? "Edit" : "Add apps"); more.appendChild(icon); more.appendChild(label); row.appendChild(more);
-        document.getElementById("app-count").textContent=HomeText("Installed apps: ")+catalog.filter(function (app) {return !/^(source:|dlna:|service$)/.test(app.id);}).length;
+        document.getElementById("app-count").textContent=HomeText("Installed apps: ")+catalog.filter(function (app) {return !OWN_TILES.test(app.id);}).length;
     }
     function refreshDevices(force) {
         if (document.hidden || (!force && (Date.now()-lastSourceRefresh<30000 || (atmosphere && atmosphere.busy())))) return;
@@ -186,12 +198,44 @@ function HomeQuiet() {
         if (!HomeTV.live || document.hidden) return;
         try {
             var fresh = HomeTV.newPins(); if (!fresh.length) return;
-            catalog = catalog.filter(function (app) {return !/^(source:|dlna:|service$)/.test(app.id);}).concat(HomeTV.shortcuts());
+            catalog = catalog.filter(function (app) {return !OWN_TILES.test(app.id);}).concat(HomeTV.shortcuts());
             appSignature = JSON.stringify(catalog);
             favourites = favourites.concat(fresh); allSaved = null; save(); renderApps();
         } catch(e) {notify('New shortcuts could not be loaded.');}
     }
     document.addEventListener('visibilitychange', importPins);
+    // Redraws the tiles without losing the selected one.
+    function redraw() {
+        var active = document.activeElement, id = active && active.getAttribute('data-app'), inRow = active && active.parentNode && active.parentNode.id === 'apps';
+        renderApps();
+        if (!inRow) return;
+        var same = Array.prototype.filter.call(document.querySelectorAll('#apps button'), function (b) {return b.getAttribute('data-app') === id;})[0];
+        (same || document.querySelector('#apps button')).focus();
+    }
+    function refreshLiveTiles() {
+        if (!HomeTV.live || document.hidden || !HomeTV.liveTiles) return;
+        var changed = false;
+        HomeTV.liveTiles().forEach(function (tile) {
+            catalog = catalog.map(function (app) {
+                if (app.id !== tile.id || JSON.stringify(app) === JSON.stringify(tile)) return app;
+                changed = true; return tile;
+            });
+        });
+        if (changed) {appSignature = JSON.stringify(catalog); redraw();}
+    }
+    function showSleep() {
+        var now = HomeTV.sleepTimer();
+        openDialog(HomeText('Sleep timer'), HomeText(now ? 'Minutes until the TV switches off: ' : 'The timer is off. Choose when the TV should switch off.') + (now || ''), 'sleep');
+        [0, 10, 20, 30, 60, 90, 120, 180].forEach(function (minutes) {
+            if (minutes || now) addOption(minutes ? minutes + ' min' : HomeText('Switch the timer off'), function () {attempt(function () {
+                var set = HomeTV.sleepTimer(minutes);
+                closeDialog(); refreshLiveTiles();
+                if (!set !== !minutes) throw new Error('The TV command could not be completed.');
+                notify(set ? HomeText('Minutes until the TV switches off: ') + set : 'The sleep timer is off.');
+            });});
+        });
+        focusFirst();
+    }
     function showService() {
         openDialog(HomeText('Service information'), 'The TV\'s own read-only information screen (CSM): software versions, panel hours and error codes. If it does not open, press 1 2 3 6 5 4 on the remote while watching TV.', 'service');
         addOption(HomeText('Open service information'), function () {attempt(function () {closeDialog(); HomeTV.serviceInfo();});});
@@ -315,7 +359,7 @@ function HomeQuiet() {
     function restore() {
         document.body.classList.remove("leaving");
         if(document.hidden){if(dialog==='sources')closeDialog();cancelAppRefresh();return;}
-        clock();refreshDevices(false);refreshApps(false);
+        clock();refreshLiveTiles();refreshDevices(false);refreshApps(false);
     }
     document.addEventListener("visibilitychange", restore);
     window.addEventListener("focus", restore); window.addEventListener("resize", fit);
@@ -330,7 +374,7 @@ function HomeQuiet() {
     }
     document.addEventListener('focus',reveal,true);
     var atmosphere=typeof HomeAtmosphere==='function' ? new HomeAtmosphere() : HomeQuiet();
-    var uiTimers=new HomeIntervals([{run:function () {if(!atmosphere.busy())clock();},delay:30000},{run:function () {refreshDevices(false);},delay:5000}]);
+    var uiTimers=new HomeIntervals([{run:function () {if(!atmosphere.busy()){clock();refreshLiveTiles();}},delay:30000},{run:function () {refreshDevices(false);},delay:5000}]);
     if (atmosphere.newScene) document.getElementById('change-scene').addEventListener('click',atmosphere.newScene);
     window.HomeApp = {performance:function () {performanceStats.uiTimers=uiTimers.count();return performanceStats;},inspect:atmosphere.inspect,apps:function () {return catalog.map(function (a) {return a.name;});},connected:function () {return connected;}, sources:sourceKey, refreshDevices:refreshDevices, destroy:function () {
         destroyed=true;document.removeEventListener('visibilitychange',importPins);atmosphere.destroy();uiTimers.destroy();cancelAppRefresh();document.removeEventListener('focus',reveal,true);

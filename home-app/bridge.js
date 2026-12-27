@@ -68,9 +68,9 @@ var HomeTV = (function () {
         var names = {}, list = inputNames();
         list.forEach(function (item) {names[item.id] = item.port;});
         // Only the TPM196E window messages and service codes have been checked.
-        var extra = !flat() ? [] : pins().map(function (pin) {
+        var extra = !flat() ? [] : liveTiles().concat(pins().map(function (pin) {
             return {id:'dlna:' + pin.n, name:pin.name, icon:'', symbol:pin.type === 6 ? '▤' : pin.type === 2 ? '♪' : pin.type === 1 ? '▣' : '▶', style:'source'};
-        }).concat([{id:'service', name:text('Service information'), icon:'', symbol:'i', style:'source'}]);
+        }).concat([{id:'service', name:text('Service information'), icon:'', symbol:'i', style:'source'}]));
         return [
             {id:'source:1_8', name:(names['1_8'] || text('Network')) + ' (DLNA)', icon:'', symbol:'⇄', style:'source'},
             {id:'source:1_7', name:names['1_7'] || 'USB', icon:'', symbol:'USB', style:'source'}
@@ -80,6 +80,29 @@ var HomeTV = (function () {
     }
     var DLNA = {request:'compact-home.dlna.request', pins:'compact-home.dlna.v1', last:'compact-home.dlna.last.v1', agent:'compactHomeDlnaAgent',
         text:typeof HomeTexts === 'object' && HomeTexts[HomeConfig.language] || {}}, opening = 0;
+    // Tiles whose text changes: the video to continue with and the sleep timer.
+    function liveTiles() {
+        if (!flat()) return [];
+        var last = null, minutes = 0;
+        try {last = (JSON.parse(host.localStorage.getItem(DLNA.last)) || [])[0]; if (last) last.path = JSON.parse(last.folder);} catch(e) {last = null;}
+        try {minutes = sleepTimer();} catch(e) {}
+        return [
+            {id:'continue', name:text('Continue watching'), icon:'', symbol:'▶', style:'continue', hidden:!last, detail:last ? episode(last.path[last.path.length - 1], last.video) : ''},
+            {id:'sleep', name:text('Sleep timer'), icon:'', symbol:minutes ? minutes + ' min' : '☾', style:'source'}
+        ];
+    }
+    // "Show.S01E02.Name.1080p.WEB-DL.x264" reads better as "Show S01E02 Name".
+    function episode(folder, name) {
+        var short = name.replace(/[._]+/g, ' ').replace(/(\S)\s+(?:\(?\d{3,4}[pi]\b|web\b|web-?dl|webrip|bluray|hdtv|dvdrip|hevc|x26[45]|h ?26[45]).*$/i, '$1').replace(/^\s+|\s+$/g, '');
+        return short.length < 9 ? folder + ' · ' + short : short;
+    }
+    // The stock Home sets the same value: minutes until the TV switches off, 0 is off.
+    function sleepTimer(minutes) {
+        requireNative();
+        var tv = new host.MtvObj(), key = 'g_custom_base__sleep_timer';
+        if (minutes !== undefined) tv.acfgSetConfigValue(key, minutes);
+        return Math.max(0, Number(tv.acfgGetConfigValue(key)) || 0);
+    }
     function pins() {
         try {
             return (JSON.parse(host.localStorage.getItem(DLNA.pins)) || []).filter(function (p) {
@@ -218,12 +241,19 @@ var HomeTV = (function () {
         installedApps: appList,
         shortcuts: shortcuts,
         newPins: newPins,
+        liveTiles: liveTiles,
+        sleepTimer: sleepTimer,
         removePin: removePin,
         serviceInfo: serviceInfo,
         refreshApps: refreshApps,
         app: function (id) {
             requireNative();
             if (id.indexOf('source:') === 0) {source(id.slice(7)); return;}
+            if (id === 'continue') {
+                var last = (JSON.parse(host.localStorage.getItem(DLNA.last)) || [])[0];
+                if (!last) throw new Error('Nothing to continue.');
+                source('1_8', {path:JSON.parse(last.folder), type:6, play:true}); return;
+            }
             if (id.indexOf('dlna:') === 0) {
                 var pin = pins().filter(function (p) {return 'dlna:' + p.n === id;})[0];
                 if (!pin) throw new Error('This shortcut no longer exists.');

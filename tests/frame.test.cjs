@@ -80,7 +80,7 @@ assert.deepEqual(source('4'),['set 4','leaving','sys_index']);
   let saved=null,down=false;const calls=[],c={location:{protocol:'file:',pathname:'/3rd/html5/php/dash/index.html'},TV_JSP(){},getTvJspService:()=>({}),mtvuiUtil:{gotoSysPage:p=>calls.push(p)},localStorage:{getItem:()=>saved,setItem:(k,v)=>{saved=v;}},
     InputSource:function(){this.checkTimeShift=()=>false;this.getInputList=()=>down?[]:[{id:'1_8',name:'Network'},{id:'1_7',name:'USB'},{id:'4',name:'Xbox',oName:'HDMI 1',aName:'Xbox'},{id:'5',name:'HDMI 2'}];this.setInputSource=i=>{calls.push('set '+i);return true;};}};
   c.window=c.parent=c;vm.createContext(c);vm.runInContext(read('home-app/bridge.js'),c);
-  const tiles=()=>Array.from(c.HomeTV.shortcuts(),a=>[a.id,a.name].join()),all=['source:1_8,Network (DLNA)','source:1_7,USB','source:4,Xbox','source:5,HDMI 2','service,Service information'];
+  const tiles=()=>Array.from(c.HomeTV.shortcuts(),a=>[a.id,a.name].join()),all=['source:1_8,Network (DLNA)','source:1_7,USB','source:4,Xbox','source:5,HDMI 2','continue,Continue watching','sleep,Sleep timer','service,Service information'];
   assert.deepEqual(tiles(),all);down=true;assert.deepEqual(tiles(),all,'A source list that is not ready keeps the pinned inputs');
   c.HomeTV.app('source:5');assert.deepEqual(calls,['set 5','sys_index']);calls.length=0;
   c.HomeTV.app('source:1_8');assert.deepEqual(calls,['set 1_8']);

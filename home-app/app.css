@@ -69,6 +69,8 @@ footer { display:flex; position:absolute; bottom:32px; left:108px; right:88px; c
 .clear .app-card .symbol { font-size:42px; font-weight:400; }.clear .app-card .app-name { font-size:19px; color:rgba(255,255,255,.82); }
 .clear .app-icon { width:92px; height:58px; object-position:center; }
 .clear .home-app-youtube .symbol { width:61px; height:42px; font-size:0; }.clear .home-app-netflix .symbol { font-size:52px; font-weight:bold; margin-top:-5px; text-shadow:none; }
+.clear .app-card.home-app-continue { flex-basis:330px; width:330px; }.clear .home-app-continue .symbol { font-size:30px; }
+.clear .home-app-continue .app-name { font-size:17px; color:rgba(255,255,255,.62); }.clear .home-app-continue .app-detail { position:relative; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:21px; }
 .clear .app-card.more { flex-basis:134px; width:134px; background:rgba(135,146,162,.1); }
 .clear .app-card:focus { transform:scale(1.06); background:rgba(255,255,255,.24); box-shadow:0 0 0 2px rgba(255,255,255,.92); }.clear .app-card:focus .app-name { color:#fff; }
 .clear .devices-section { position:absolute; left:72px; bottom:48px; max-width:1130px; margin:0; }
