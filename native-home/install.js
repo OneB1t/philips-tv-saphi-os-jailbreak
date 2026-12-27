@@ -17,11 +17,20 @@
         var raw = localStorage.getItem('IHSMenuItems');
         var menu = JSON.parse(raw), patched = 0;
         if (!menu || !Array.isArray(menu.item)) throw new Error('Stock launcher configuration is unavailable.');
-        var backup = localStorage.getItem(backupKey) || raw;
+        var backup = localStorage.getItem(backupKey);
+        if (!backup || backup.indexOf('data-compact-home=') >= 0) {
+            // Never record leftover hooks as the stock menu if the backup was lost.
+            var clean = JSON.parse(raw);
+            clean.item.forEach(function (row) {(row.row2 || []).forEach(function (item) {
+                if (item && typeof item.itemImg === 'string') item.itemImg = item.itemImg.split('" data-compact-home=')[0];
+            });});
+            backup = raw.indexOf('data-compact-home=') < 0 ? raw : JSON.stringify(clean);
+        }
         // Mask only the stock document while the current rendering task finishes.
         // A zero-delay handoff avoids a visible stock menu without re-entering its
         // renderer. Always release the mask if the saved runtime fails to load.
-        var handler = "this.onload=null;this.onerror=null;if(localStorage.getItem('compact-home.enabled.v1')==='1'&&!window.__nhScheduled&&localStorage.getItem('compact-home.runtime.v1')){window.__nhScheduled=true;var root=document.documentElement,oldVisibility=root.style.visibility;root.style.visibility='hidden';try{var _s=getTvJspService();(_s.tvServices||_s).advMsg('smallAdv','HIDE_WIN ')}catch(e){};setTimeout(function(){try{(0,eval)(localStorage.getItem('compact-home.runtime.v1')||'')}catch(e){window.__nhScheduled=false}finally{root.style.visibility=oldVisibility}},0)}";
+        // The diag record proves the hook ran even if no beacon reaches the PC.
+        var handler = "this.onload=null;this.onerror=null;if(localStorage.getItem('compact-home.enabled.v1')==='1'&&!window.__nhScheduled&&localStorage.getItem('compact-home.runtime.v1')){window.__nhScheduled=true;var K='compact-home.diag.v1';try{var D=JSON.parse(localStorage.getItem(K)||'{}');D.hooks=(D.hooks||0)+1;D.hookAt=Date.now();delete D.error;localStorage.setItem(K,JSON.stringify(D))}catch(e){};var root=document.documentElement,oldVisibility=root.style.visibility;root.style.visibility='hidden';try{var _s=getTvJspService();(_s.tvServices||_s).advMsg('smallAdv','HIDE_WIN ')}catch(e){};setTimeout(function(){try{(0,eval)(localStorage.getItem('compact-home.runtime.v1')||'')}catch(e){window.__nhScheduled=false;try{var E=JSON.parse(localStorage.getItem(K)||'{}');E.error=String(e);localStorage.setItem(K,JSON.stringify(E))}catch(x){}}finally{root.style.visibility=oldVisibility}},0)}";
         menu.item.forEach(function (row) {
             (row.row2 || []).forEach(function (item) {
                 if (item && item.itemName === 'Reorder' && typeof item.itemImg === 'string') {
@@ -41,6 +50,8 @@
             try {
                 localStorage.setItem(backupKey, backup);
                 localStorage.setItem(prefix + 'runtime.v1', config.runtime);
+                localStorage.removeItem(prefix + 'diag.v1');
+                localStorage.removeItem(prefix + 'keys.v1');
                 localStorage.setItem(prefix + 'enabled.v1', '1');
                 localStorage.setItem('IHSMenuItems', JSON.stringify(menu));
                 // Keep the stock launcher's own subsequent saves consistent.

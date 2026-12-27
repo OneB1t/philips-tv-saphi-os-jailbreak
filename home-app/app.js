@@ -218,13 +218,14 @@ function HomeAtmosphere() {
 /* Home UI */
 (function () {
     if (window.HomeApp) window.HomeApp.destroy();
-    var catalog = HomeTV.live ? HomeTV.installedApps() : [
+    var catalog = HomeTV.live ? HomeTV.installedApps().concat(HomeTV.shortcuts()) : [
         {id:"youtube",name:"YouTube",symbol:"▶",style:"youtube"},
         {id:"netflix",name:"Netflix",symbol:"N",style:"netflix"},
         {id:"app:example",name:"Example app",symbol:"E",style:"installed"},
         {id:"SmartTVHome",name:"Smart TV",symbol:"S",style:"SmartTVHome"},
         {id:"appGallery",name:"App Gallery",symbol:"A",style:"appGallery"},
-        {id:"OpenInternet",name:"Internet browser",symbol:"◎",style:"OpenInternet"}
+        {id:"OpenInternet",name:"Internet browser",symbol:"◎",style:"OpenInternet"},
+        {id:"source:1_8",name:"Network (DLNA)",symbol:"⇄",style:"source"}
     ];
     var destroyed=false, appRequest=null, allSaved=null, lastAppRefresh=0, appSignature=JSON.stringify(catalog), appRefreshGeneration=0;
     var performanceStats={keys:0,keyMaxMs:0,sourceLastMs:0,sourceMaxMs:0};
@@ -268,7 +269,7 @@ function HomeAtmosphere() {
         var more = button("", function () {customize();}); more.className = "app-card more"; more.setAttribute("data-row", "1");
         var icon = document.createElement("span"); icon.className = "symbol"; icon.textContent = "+";
         var label = document.createElement("span"); label.className = "app-name"; label.textContent = "Add apps"; more.appendChild(icon); more.appendChild(label); row.appendChild(more);
-        document.getElementById("app-count").textContent=catalog.length+" installed apps";
+        document.getElementById("app-count").textContent=catalog.filter(function (app) {return app.id.indexOf("source:")!==0;}).length+" installed apps";
     }
     function refreshDevices(force) {
         if (document.hidden || (!force && (Date.now()-lastSourceRefresh<30000 || (atmosphere && atmosphere.busy())))) return;
@@ -325,6 +326,7 @@ function HomeAtmosphere() {
         try {appRequest=HomeTV.refreshApps(function (list) {
             if(destroyed || document.hidden || generation!==appRefreshGeneration)return;
             appRequest=null;if (!list) return;
+            list=list.concat(HomeTV.shortcuts());
             var signature=JSON.stringify(list);if(signature===appSignature)return;appSignature=signature;
             var active=document.activeElement, focused=active && active.getAttribute('data-app');
             catalog=list;

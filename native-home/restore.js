@@ -2,22 +2,43 @@
 (function () {
     if (location.pathname !== '/3rd/html5/php/dash/index.html'
         && location.pathname !== '/3rd/html5/php/ContentBrowser/content_browser.html') return;
-    var backup = localStorage.getItem('compact-home.stock-menu.v1');
+    function report(data) {
+        var image = new Image(); window.__nhRestoreReport = image;
+        image.src = window.__nativeHomeRestoreBase + '/event?data=' + encodeURIComponent(JSON.stringify(data));
+    }
+    var backup = localStorage.getItem('compact-home.stock-menu.v1'), source = 'backup';
     localStorage.removeItem('compact-home.enabled.v1');
-    if (backup) {
-        var menu = JSON.parse(backup);
-        if (!menu || !Array.isArray(menu.item)) throw new Error('Invalid stock menu backup');
+    try {
+        try {
+            if (!Array.isArray(JSON.parse(backup).item) || backup.indexOf('data-compact-home=') >= 0) throw new Error('invalid');
+        } catch (e) {
+            // Without a usable backup, remove exactly what install.js appended.
+            backup = localStorage.getItem('IHSMenuItems');
+            source = 'not-hooked';
+            var current = JSON.parse(backup);
+            if (!current || !Array.isArray(current.item)) throw new Error('No valid launcher menu or backup was found');
+            if (backup.indexOf('data-compact-home=') >= 0) {
+                current.item.forEach(function (row) {(row.row2 || []).forEach(function (item) {
+                    if (item && typeof item.itemImg === 'string') item.itemImg = item.itemImg.split('" data-compact-home=')[0];
+                });});
+                backup = JSON.stringify(current);
+                source = 'unhooked';
+            }
+        }
+        if (backup.indexOf('data-compact-home=') >= 0) throw new Error('The menu still contains the hook');
         localStorage.setItem('IHSMenuItems', backup);
         if (localStorage.getItem('IHSMenuItems') !== backup) throw new Error('Stock menu restore verification failed');
-        window.menu_info_tpv = menu;
+        window.menu_info_tpv = JSON.parse(backup);
+    } catch (e) {
+        // The enable flag is already gone, so any remaining hook does nothing.
+        report({event:'restore-error', message:String(e)});
+        return;
     }
     localStorage.removeItem('compact-home.runtime.v1');
     localStorage.removeItem('compact-home.stock-menu.v1');
+    localStorage.removeItem('compact-home.diag.v1');
+    localStorage.removeItem('compact-home.keys.v1');
     try {var _s=getTvJspService();(_s.tvServices||_s).advMsg('smallAdv', 'SEND_EVENT var s=document.getElementById("compact-home-hide-ad");if(s)s.parentNode.removeChild(s);');} catch(e) {}
-    // Re-enable the home-menu ad that adhide turned off, so restore truly
-    // returns the set to stock. Best-guess the "enabled" argument; all guarded.
-    try {var _a=getTvJspService();[true,1,'true','ON','enable'].forEach(function(v){try{_a.setIhsStatusforAd(v);}catch(e){}});} catch(e) {}
-    var image = new Image(); window.__nhRestoreReport = image;
-    image.src = window.__nativeHomeRestoreBase + '/event?data=' + encodeURIComponent(JSON.stringify({event:'stock-restored', menuRestored:!!backup}));
+    report({event:'stock-restored', menuRestored:source !== 'not-hooked', source:source});
     setTimeout(function () {window.location.reload();}, 300);
 }());

@@ -14,6 +14,10 @@ var HomeTV = (function () {
     var builtin = {'4823':'youtube','5048':'netflix','5443':'OpenInternet','20004340':'OpenInternet',
         '3059':'appGallery','20004337':'appGallery','20004317':'SmartTVHome','20004342':'SmartTVHome',
         '5446':'amazon','20004366':'amazon','20004333':'CuTV','20004318':'VOD'};
+    // TPM186E groups native calls in namespaces; TPM196E puts them directly on
+    // the service, where compat.js may alias the namespaces to the service.
+    function native(name) {var s = host.getTvJspService(); return s && s[name] || s;}
+    function flat() {var s = host.getTvJspService(); return !s.tvServices || s.tvServices === s;}
     function decode(value) {try {return decodeURI(value || '');} catch(e) {return value || '';}}
     function readApps(rows, authoritative) {
         var next = authoritative ? {} : installed;
@@ -42,9 +46,22 @@ var HomeTV = (function () {
             return {id:id,name:item.name,icon:item.icon,symbol:item.symbol,style:item.style};
         });
     }
+    // Network (DLNA) and USB can be pinned next to the apps. The TV always has
+    // both pages, so a failing source list only costs the translated name.
+    function shortcuts() {
+        var names = {};
+        try {
+            inputs = inputs || new host.InputSource();
+            (inputs.getInputList() || []).forEach(function (item) {names[item.id] = item.oName || item.name;});
+        } catch(e) {}
+        return [
+            {id:'source:1_8', name:(names['1_8'] || 'Network') + ' (DLNA)', icon:'', symbol:'⇄', style:'source'},
+            {id:'source:1_7', name:names['1_7'] || 'USB', icon:'', symbol:'USB', style:'source'}
+        ];
+    }
     function refreshApps(callback) {
         requireNative();
-        var xhr = new XMLHttpRequest();
+        var xhr = new (host.XMLHttpRequest || XMLHttpRequest)();
         xhr.open('GET','file:///3rd_rw/html5/dash/HomeMenu/current/app/appsInstalled.txt',true);
         xhr.timeout = 7000;
         xhr.onload = function () {
@@ -65,7 +82,8 @@ var HomeTV = (function () {
     }
     function requireNative() { if (!live) throw new Error("Preview only. No TV command was sent."); }
     function report(action, value) { if (session) host.NativeHome.report({event:"action", action:action, value:value}); }
-    function leave() { host.mtvuiUtil.gotoSysPage("sys_index", true); }
+    function leaving() { if (session && host.NativeHome.leaving) host.NativeHome.leaving(); }
+    function leave() { leaving(); host.mtvuiUtil.gotoSysPage("sys_index", true); }
     function connectedInputs() {
         requireNative();
         inputs = inputs || new host.InputSource();
@@ -97,7 +115,7 @@ var HomeTV = (function () {
         } catch(e) {}
         // The native mount list contains only USB media currently present.
         try {
-            var service = host.getTvJspService().mmpServices;
+            var service = native('mmpServices');
             var mounted = service && service.getMountPointList('');
             var mounts = mounted ? JSON.parse(mounted).ITEMS : [];
             if (mounts && mounts.length) {
@@ -109,26 +127,51 @@ var HomeTV = (function () {
         if (cecFailed && !result.length) throw new Error('Device detection is unavailable.');
         return result;
     }
+    function source(id) {
+        requireNative();
+        inputs = inputs || new host.InputSource();
+        if (id === "1") {
+            var television = inputs.getInputList().filter(function (item) {return /^1_[123]$/.test(item.id);});
+            if (television.length) id = television[0].id;
+        }
+        if (inputs.checkTimeShift()) throw new Error("Stop time-shift playback on the TV before changing source.");
+        // USB, Network (DLNA) and Miracast are pages, not inputs: on TPM196E
+        // selecting one opens it and closes Home. Leaving again afterwards
+        // would replace that page with the empty TV page.
+        var opensPage = flat() && /^1_(7|8|99)$/.test(id);
+        if (opensPage) leaving();
+        var result = inputs.setInputSource(id);
+        if (result === false || result === null) throw new Error("The TV did not accept the source change.");
+        if (!opensPage) leave();
+        report("source", id);
+    }
     return {
         live: live,
         session: session,
         connectedInputs: connectedInputs,
         installedApps: appList,
+        shortcuts: shortcuts,
         refreshApps: refreshApps,
         app: function (id) {
             requireNative();
+            if (id.indexOf('source:') === 0) {source(id.slice(7)); return;}
             if (!Object.keys(installed).length) appList();
             var app = installed[id];
             if (!app) throw new Error('This app is not in the TV’s installed app list.');
             var url = app.nativeName === 'Null' ? app.url : 'Null';
             if (url !== 'Null' && !/^https?:\/\//.test(url)) throw new Error('This app uses an unsupported launch method.');
             leave();
-            host.getTvJspService().tvServices.StartSmartTVApp(0, app.nativeName === 'Null' ? app.appID : 'Null', url, app.nativeName);
+            var appID = app.nativeName === 'Null' ? app.appID : 'Null', nativeName = app.nativeName;
+            if (flat()) {
+                // Same request the TPM196E stock Home sends.
+                if (/^3983(_|$)/.test(appID)) {appID = url = 'Null'; nativeName = 'Rakuten';}
+                native('tvServices').StartSmartTVApp(JSON.stringify({PARAMETER:{ComID:0,AppID:appID,URL:url,AppName:nativeName,REQUEST:'SET'}}));
+            } else native('tvServices').StartSmartTVApp(0, appID, url, nativeName);
             report("app", id);
         },
         settings: function () {
             requireNative();
-            host.getTvJspService().utility.startNativeApp(JSON.stringify({PARAMETER:{VALUE:"AllSettings",REQUEST:"MODIFY"}}));
+            native('utility').startNativeApp(JSON.stringify({PARAMETER:{VALUE:"AllSettings",REQUEST:"MODIFY"}}));
             leave();
             report("settings", true);
         },
@@ -139,19 +182,7 @@ var HomeTV = (function () {
             if (!list || !list.length) throw new Error("The TV did not return its sources.");
             return list.map(function (item) { return {id:item.id, name:item.name}; });
         },
-        source: function (id) {
-            requireNative();
-            inputs = inputs || new host.InputSource();
-            if (id === "1") {
-                var television = inputs.getInputList().filter(function (item) {return /^1_[123]$/.test(item.id);});
-                if (television.length) id = television[0].id;
-            }
-            if (inputs.checkTimeShift()) throw new Error("Stop time-shift playback on the TV before changing source.");
-            var result = inputs.setInputSource(id);
-            if (result === false || result === null) throw new Error("The TV did not accept the source change.");
-            leave();
-            report("source", id);
-        },
+        source: source,
         back: function () { requireNative(); leave(); },
         systemKey: function (key) { if (live) return host.mtvuiUtil.procSysKey(key); }
     };

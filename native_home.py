@@ -26,6 +26,10 @@ ROOT = Path(__file__).resolve().parent
 STATE = ROOT / 'build/native-home-session.json'
 KEYS = {'up':38, 'down':40, 'left':37, 'right':39, 'ok':13, 'back':461}
 PIXEL = base64.b64decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')
+# start_new_session is ignored on Windows; a hidden console of its own keeps the
+# helper alive after the launching terminal closes.
+DETACH = ({'creationflags':subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
+          if sys.platform == 'win32' else {'start_new_session':True})
 
 
 def home_html():
@@ -76,7 +80,7 @@ def launch(args):
         with output.open('ab') as handle:
             process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'launch', '--tv', args.tv,
                                         '--host', args.host, '--port', str(args.port)],
-                                       stdin=subprocess.DEVNULL,stdout=handle,stderr=subprocess.STDOUT,start_new_session=True)
+                                       stdin=subprocess.DEVNULL,stdout=handle,stderr=subprocess.STDOUT,**DETACH)
         print('Helper started with PID '+str(process.pid)+'. Log: '+str(output));return
     tv = TV(args.tv)
     if tv.name != '65PUT6703/56':

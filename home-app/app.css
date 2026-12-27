@@ -35,7 +35,7 @@ h2 { display:flex; align-items:center; margin:0; font-size:25px; font-weight:500
 .app-card.home-app-youtube { background:linear-gradient(135deg,#f9f9fa,#e4e7ec); color:#24252a; }.home-app-youtube .symbol { width:61px; height:42px; background:#f32335; border-radius:12px; font-size:0; }.home-app-youtube .symbol:after { content:''; position:absolute; top:11px; left:25px; border-left:15px solid #fff; border-top:10px solid transparent; border-bottom:10px solid transparent; }
 .app-card.home-app-netflix { background:linear-gradient(135deg,#282529,#0b0b0f); }.home-app-netflix .symbol { color:#f12d40; font-size:56px; margin-top:-7px; text-shadow:3px 1px 0 #8f1424; }
 .app-card.home-app-OpenInternet { background:linear-gradient(135deg,#648aa8,#2b526c); }.app-card.home-app-appGallery { background:linear-gradient(135deg,#655f95,#393e65); }.app-card.home-app-SmartTVHome { background:linear-gradient(135deg,#507a7c,#25454e); }
-.app-icon { width:100px; height:67px; object-fit:contain; object-position:left center; position:relative; border-radius:7px; }
+.app-card.home-app-source { background:linear-gradient(135deg,#3f7f78,#1f4a55); }.app-icon { width:100px; height:67px; object-fit:contain; object-position:left center; position:relative; border-radius:7px; }
 .app-card.more { flex-basis:230px; width:230px; background:linear-gradient(135deg,rgba(236,246,255,.13),rgba(175,205,227,.05)); }.more .symbol { font-weight:300; font-size:43px; }
 /* Box shadows follow rounded corners in the TV's old browser; outlines do not.
    Focus changes are immediate, with no animated blur or extra background work. */

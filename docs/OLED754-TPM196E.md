@@ -5,8 +5,8 @@ jailbreak. The original work targets the **65PUT6703/56 (TPM186E)**; this port
 makes the same reversible launcher hook — and a new minimal **ad-hider** mode —
 work on the **55OLED754/12 (TPM196E, MediaTek MT5806)**.
 
-Everything here is **reversible** and touches only `localStorage`; no stock
-firmware file or app-install state is modified.
+The hook is **reversible** and lives in `localStorage`; no stock firmware file or
+app-install state is modified.
 
 ## Firmware differences (TPM186E → TPM196E)
 
@@ -45,10 +45,10 @@ does.
 
 `oled_home.py` installs the hook with two runtime modes (`--mode`):
 
-- **`full`** — the custom Home UI (port of `session.js`). *Experimental on
-  TPM196E:* it renders on cold boot but currently traps the remote, because
-  `session.js` key handling targets the TPM186E firmware. Use `restore` + reboot
-  to recover. Needs the key handling adapted before it is usable here.
+- **`full`** — the custom Home UI, drawn by `frame.js` in an iframe above the
+  running stock page. Confirmed by its owner on a 55OLED754/12 after a cold boot.
+  **Power-cycle the TV after installing:** the Home button keeps opening the
+  dashboard loaded at power-on, which still runs the previous version.
 - **`adhide`** (recommended, safe) — a minimal, non-intrusive runtime that does
   **not** replace the UI or capture navigation keys. The stock home stays fully
   functional; only Philips' native advertisement windows are suppressed.
@@ -64,12 +64,25 @@ suppresses both:
   second) — never stops, so the ad can't creep back;
 - an **instant re-hide** on `visibilitychange` / `focus` / `keydown`, so the
   Home/Menu promotion is closed before it becomes visible;
-- turns the home-menu ("IHS") ad off at the source via the native
-  `setIhsStatusforAd()` bridge call;
+- reports "Home closed" through `setIhsStatusforAd(0)`. The stock Home calls this
+  with `1` when it opens and `0` when it closes; it is a status, not a setting;
 - neutralises the stock `open_*_Ads_window` / `show_*_Ads_window` functions.
 
-`restore.js` re-enables `setIhsStatusforAd` so a restore truly returns the set to
-stock.
+### `frame.js` — why full mode does not replace the page
+
+On TPM196E the native bridge is an `<object id="id_tvapi_object">` in the page.
+`session.js` replaces the document, which removes it, so Home can no longer be
+closed and the remote appears trapped. `frame.js` leaves the page alone.
+
+It returns to the stock Home by itself when:
+
+- the UI does not start within 5 seconds;
+- Home does not close within 2.5 seconds of being asked to;
+- Home is pressed three times within 3 seconds;
+- two starts in a row did not finish. It then stays on stock Home until reinstalled.
+
+The stock 120-second idle close stays active to protect the OLED panel.
+`diagnose` shows the reason in `record.released` or `record.disabled`.
 
 ## Usage
 
@@ -84,14 +97,60 @@ python oled_home.py restore --tv <tv-ip> --host <pc-ip>
 `--tv` is the TV's LAN IP; `--host` is the PC running the helper (reachable by
 the TV). A backup of the stock menu is written under `build/` before any change.
 
+`restore` prefers the exact backup on the TV. If that is missing or damaged, it
+removes only the text the installer appended to the current menu. It exits with
+an error if neither is possible. PC backups are never overwritten by a different
+menu; a second one gets its own `oled-ihs-backup-<id>.json` file.
+
+The model is read from the DIAL description (`:56790/dd.xml`), so a renamed TV
+is accepted.
+
+### Check whether the hook survives a cold boot
+
+A missing `ready` beacon does not show whether the hook failed or the network was
+not up yet. The hook therefore keeps its own record on the TV:
+
+```sh
+python oled_home.py diagnose --tv <tv-ip> --host <pc-ip>   # note record.hooks
+# power-cycle, open Home once, then run diagnose again
+```
+
+| Result | Meaning |
+|---|---|
+| `record.hooks` and `record.runs` both rose | The hook and runtime ran; only the beacon was lost |
+| `hooks` rose, `runs` did not | The runtime failed; see `record.error` |
+| Neither rose, `menu.hooked` is 0 | The stock dashboard rewrote its menu and dropped the hook |
+| Neither rose, `menu.hooked` is above 0 | The menu images did not trigger the hook |
+
+Confirmed on a 55OLED754/12: after 60 seconds without mains power, the hook and
+runtime ran 13 seconds into the boot. The TV clock still read 1 January 2015 then,
+so expect early `hookAt` / `runAt` values and no beacon that soon.
+
+### Network (DLNA) and USB
+
+Both open the TV's own media browser. To pin one to Home, open **Add apps** and
+press OK on **Network (DLNA)** or **USB**; Left / Right changes its position.
+
+### Record remote key codes
+
+Recorded on a 55OLED754/12: Back is `461`; Home is `462` and sends **no keyup**.
+The TV itself also sends `478` (dialog request, about every two seconds) and `806`.
+A custom Home must ignore those two, as the stock Home does.
+
+`install --mode keylog` is `adhide` plus a passive record of the last 60 key
+events on the dashboard. It never blocks a key and skips `setIhsStatusforAd()`. Press the arrows, OK, Back and
+Home, then run `diagnose`; the codes are in `diagnostics-keys`. Reinstall with
+`--mode adhide` to stop logging. Reports stay in the ignored `build/` directory.
+
 ## Operational notes & safety (TPM196E)
 
 These were learned the hard way; they keep the TV's web stack healthy:
 
 - **The DMR renderer (UPnP, port 2870) is the only injection vector and does not
   survive a soft reboot.** After a reboot it may be fully down. A **full
-  power-cycle** (pull the plug ~30 s) restarts it. JointSpace (port 1925) stays
-  up regardless and is the safe recovery + input channel.
+  power-cycle** (pull the plug ~30 s) restarts it. JointSpace (port 1925)
+  normally stays up and is the safe recovery + input channel, but it has also been
+  seen refusing connections while the DMR worked. Use the remote's Home key then.
 - **Do not iterate live on the TV.** Rapid repeated DMR injections destabilise
   the whole web stack (JointSpace and UPnP stop answering HTTP) and the DMR
   renderer locks with `errorCode 705 "Transport locked"`. Build/adapt offline,
